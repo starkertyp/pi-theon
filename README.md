@@ -66,13 +66,18 @@ Dokumentation schreibt (Doku-Inhalt, Indexe, Navigation; nie Quellcode, Tests
 oder Konfiguration). Nicht jeder Auftrag braucht alle Rollen oder ein
 Review. Ein Writer pro cwd/Worktree; native asynchrone Fertigmeldungen wecken
 den Hauptagenten ohne Polling. Vor abschließenden Erfolgsmeldungen nach einem
-Worker-/Reviewer-Lauf kann der Hauptagent eine beratende Reconciler-Prüfung
-über ein Klassifikator-Modell (via Codemode) ausführen. Sie ist
-standardmäßig **aus**, wird über `theon.classifier` aktiviert (siehe
-„Modelle und Abhängigkeiten“), nutzt exakt das dort konfigurierte Modell
-und wird bei Nichtverfügbarkeit oder Fehlschlag sichtbar übersprungen statt
-durch ein anderes Modell ersetzt. Der Abgleich mit realem Diff- und
-Validierungsnachweis bleibt in jedem Fall Pflicht. Der vollständige kurze Vertrag steht in
+Worker-/Reviewer-Lauf führt der Hauptagent eine beratende Reconciler-Prüfung
+über das feste Tool `theon_classifier` aus. Es ist standardmäßig **inaktiv**, wird
+nur bei gültiger `theon.classifier`-Konfiguration und eingeschaltetem Theon
+aktiviert (siehe „Modelle und Abhängigkeiten“), nimmt genau drei Pflichtfelder
+entgegen (`acceptance_criteria`, `worker_report`, `diff_validation_summary`)
+und nutzt exakt das dort konfigurierte Modell. Das Ergebnis ist getypt:
+`ok` mit `complete`/`gaps`, `skipped` (nicht konfiguriert, ungültig, Theon
+aus, Modell nicht verfügbar oder Klassifikator-API fehlt) oder `error`
+(Modellauflösung, Provider-Fehler oder fehlerhafte Antwort); `skipped`/`error`
+bedeuten sichtbares Überspringen statt Ersatz durch ein anderes Modell. Der
+Abgleich mit realem Diff- und Validierungsnachweis bleibt in jedem Fall
+Pflicht. Der vollständige kurze Vertrag steht in
 [`instructions/orchestrator.md`](instructions/orchestrator.md).
 
 ### Modelle und Abhängigkeiten
@@ -81,8 +86,9 @@ Dein vorhandenes Pi-Modell (`/model`, Provider-Anmeldung, Thinking) und die
 pi-subagents-Konfiguration bleiben maßgeblich. Bei Bedarf Modelle dort über
 `subagents.defaultModel` bzw. `subagents.agentOverrides.<rolle>.model`
 konfigurieren, nicht in Theon. Theon setzt weder Chat- noch Subagent-Modelle und ändert keine
-Tool-Listen oder Capability Ceilings; `theon.classifier` benennt nur das
-beratende Klassifikator-Modell. Web-Recherche benötigt die von pi-subagents
+fremden Tool-Listen oder Capability Ceilings; das einzige Tool, das Theon
+selbst aktiviert oder deaktiviert, ist der beratende `theon_classifier`,
+dessen Modell `theon.classifier` benennt. Web-Recherche benötigt die von pi-subagents
 vorgesehenen Web-Tools im Kind (z. B. pi-web-access).
 
 Theon erkennt ein aktives `subagent` oder den Lazy-Loader `subagents_enable`.
@@ -114,14 +120,30 @@ liest den zusammengeführten Snapshot des Hosts bei jedem Agentenstart neu;
 wann Änderungen auf der Platte sichtbar werden, bestimmt Pi (Reload,
 Neustart) — Theon ergänzt kein Caching und keinen Hot-Reload.
 
-Aktiviert nutzt die Prüfung exakt dieses Modell — kein Ersatz, keine
-automatische Auswahl. Ist das Modell nicht verfügbar, schlägt der Aufruf
-fehl (`stopReason`/`errorMessage`) oder fehlt Codemode, überspringt der
-Hauptagent die Prüfung sichtbar mit Begründung, ohne die Phase abzubrechen
-oder die Konfiguration zu ändern, und versucht es bei der nächsten fälligen
-Prüfung erneut. Wie alle Theon-Regeln ist das Prompt-Policy, keine
-technische Garantie; die Abgleichung mit realem Diff- und
-Validierungsnachweis bleibt immer Pflicht.
+Bei aktivierter Konfiguration registriert die Extension das feste Tool
+`theon_classifier` (standardmäßig inaktiv; aktiv nur solange Theon an ist
+und die Konfiguration gültig ist). Vor einer Erfolgsmeldung ruft der
+Hauptagent es einmal mit genau drei Pflichtfeldern auf: `acceptance_criteria`
+(Kriterien, erwartete Nachweise und Validierungsbefehle des Briefs,
+wortgetreu), `worker_report` (Zusammenfassung des Worker-/Reviewer-Laufs)
+und `diff_validation_summary` (eigene Lesart des realen Diffs und der
+tatsächlichen Validierungsergebnisse). Leere Felder werden abgewiesen. Das
+Tool baut Klassifikator-State und Fragen selbst auf — eine typisierte
+met/gap-Frage pro Kriterium — und löst exakt das konfigurierte Modell über
+die Modellregistry auf; kein Ersatz, keine automatische Auswahl.
+
+Das Ergebnis ist getypt: `status: "ok"` mit `complete: boolean` und
+`gaps: string[]` (jede Lücke nennt das unerfüllte Kriterium und den fehlenden
+Nachweis) samt Usage; `status: "skipped"` mit Grund (nicht konfiguriert,
+`false`, ungültiger Wert, Theon aus, Modell nicht verfügbar oder fehlende
+Klassifikator-API im Host); oder `status: "error"` mit `isError` und
+`stopReason`/`errorMessage` (fehlgeschlagene Modellauflösung, Provider-Fehler
+oder Antwort ohne gültige met/gap-Antwort). Bei `skipped` und `error` gilt
+die Prüfung als übersprungen („no finding“): sichtbar im Abschlussbericht
+mit zurückgegebenem Grund melden, ohne die Phase abzubrechen oder die
+Konfiguration zu ändern, und es bei der nächsten fälligen Prüfung mit demselben
+Modell erneut versuchen. Die Befunde sind beratend und unverbindlich; die
+Abgleichung mit realem Diff- und Validierungsnachweis bleibt immer Pflicht.
 
 ## Grenzen und Kind-Sessions
 
@@ -133,7 +155,8 @@ Validierungsnachweis bleibt immer Pflicht.
 - pi-subagents lädt in normalen lokalen Vordergrund-Kindern keine ambienten
   Parent-Extensions. Im Hintergrund-Runner ist `PI_SUBAGENT_CHILD=1` gesetzt;
   Theon registriert dort **gar nichts**. Kind-Writer behalten ihre eigenen
-  Schreibtools. Die Parent-Toolauswahl wird von Theon nie verändert.
+  Schreibtools. Die Parent-Toolauswahl ändert Theon nur für sein eigenes
+  `theon_classifier`-Tool (siehe Reconciler-Klassifikator).
 - **Nicht unterstützt:** Theon ausdrücklich über `extensions` oder
   `subagentOnlyExtensions` in Vordergrund-Kinder injizieren. Diese teilen den
   Parent-Prozess und haben keinen verlässlichen dokumentierten Kind-Marker.
