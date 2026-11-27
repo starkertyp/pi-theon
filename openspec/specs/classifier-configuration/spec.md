@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The `classifier-configuration` capability defines the `theon.classifier` settings contract: the reconciler classifier check is opt-in and disabled by default, and explicit configuration names exactly one classifier model with host/project precedence. It introduces no behavior beyond reading and validating that configuration and conditionally injecting the classifier instructions into the agent prompt.
+The `classifier-configuration` capability defines the `theon.classifier` settings contract: the reconciler classifier check is opt-in and disabled by default, and explicit configuration names exactly one classifier model with host/project precedence. It introduces no behavior beyond reading and validating that configuration, conditionally injecting the classifier instructions into the agent prompt, and registering the fixed `theon_classifier` helper tool that the injected instructions reference.
 
 ## Requirements
 
@@ -67,19 +67,19 @@ An invalid `theon.classifier` value (any value that is neither `false` nor an ob
 - **WHEN** an invalid `theon.classifier` value is detected
 - **THEN** Theon does not modify any settings file to "fix" or persist the disable.
 
-### Requirement: Conditional prompt injection
+### Requirement: Conditional prompt injection and tool activation
 
-The extension SHALL read the merged settings when composing the prompt for an agent start and SHALL inject classifier instructions only when the classifier is enabled. The classifier remains prompt-driven: the extension MUST NOT invoke models, detect final-success claims, or enforce execution. Theon off SHALL imply no classifier instructions. Child sessions remain inert per the existing child-marker rule.
+The extension SHALL read the merged settings when composing the prompt for an agent start and SHALL inject classifier instructions only when the classifier is enabled. The extension SHALL additionally register the fixed `theon_classifier` helper tool, which builds the classifier context and invokes exactly the configured model; the tool MUST be inactive by default and SHALL be active only while the classifier is enabled and Theon is on. Theon off SHALL imply no classifier instructions and an inactive classifier tool. Child sessions remain inert per the existing child-marker rule.
 
 #### Scenario: Enabled and Theon on
 
 - **WHEN** the classifier is enabled and Theon is on
-- **THEN** the injected prompt contains the classifier instructions naming the configured provider and model.
+- **THEN** the injected prompt contains the classifier instructions naming the configured provider and model, and the `theon_classifier` tool is active.
 
 #### Scenario: Theon off
 
 - **WHEN** Theon is off
-- **THEN** no classifier instructions are injected (no Theon instructions at all are injected).
+- **THEN** no classifier instructions are injected (no Theon instructions at all are injected) and the `theon_classifier` tool is inactive.
 
 #### Scenario: Settings read at prompt composition
 

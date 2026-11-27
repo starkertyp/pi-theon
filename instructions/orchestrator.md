@@ -29,20 +29,19 @@ On launch/runtime/tool failure, stop the affected lane and report the exact erro
 <!-- classifier:start -->
 ## Reconciler classifier check
 
-Before any final success claim after a worker/reviewer run, run a codemode classifier check with exactly the configured model: `models.getModelOfType("classifier", "{{provider}}", "{{model}}")` → `models.classify`.
-
-Use that model and no other: no auto-selected, alternative, or substitute model. If the configured model cannot be resolved, do not pick another one.
-
-Input (plain JSON, no new structures):
+Before any final success claim after a worker/reviewer run, call the fixed `theon_classifier` tool once with exactly these three fields:
 - `acceptance_criteria`: the brief's acceptance criteria, expected evidence and validation commands, verbatim from the brief.
 - `worker_report`: the worker/reviewer completion summary.
 - `diff_validation_summary`: your own reading of the real diff and actual validation results, not child summaries.
 
-Question: "Is every criterion backed by evidence from the diff/validation?" Expected output: `{complete: boolean, gaps[]}`.
+The helper builds the classifier state and questions itself and resolves only the configured classifier `{{provider}}`/`{{model}}`. Do not construct classifier state or questions, call classifier APIs directly, or pick another model. No auto-selected, alternative, or substitute model may be used. On `ok` it returns `{complete: boolean, gaps: string[]}`; each gap names the unmet criterion and the missing evidence. If the tool is unavailable in this session, report the skipped check visibly and continue normal reconciliation.
 
-Findings are advisory and non-binding: you remain the decision authority; the classifier cannot block or auto-approve. Each gap must be explicitly resolved — confirmed (route corrections back through worker), overridden with the justification recorded in the final response, or accepted with an explicit explanation.
+Read the returned `status`:
+- `ok` with `complete: true` and `gaps: []`: no finding. Proceed with the success claim as after your own reconciliation.
+- `ok` with `complete: false` and `gaps`: advisory findings. Each gap must be explicitly resolved — confirmed (route corrections back through worker), overridden with the justification recorded in the final response, or accepted with an explicit explanation. Only then may you make the success claim.
+- `skipped` (classifier off, invalid configuration, Theon off, configured model unavailable, or classifier API unavailable) or `error` (provider failure, abort, or malformed response): the check did not run. Report the skipped check visibly in your final response with the returned reason (and `stopReason`/`errorMessage` for errors), treat it as "no finding", continue normal reconciliation, change no configuration, and retry with the same configured model at the next eligible check. A failed call is never a hard failure of the phase.
 
-`classify()` does not throw — check `stopReason`/`errorMessage` (see pi codemode docs). If the configured model is unavailable, the classify call fails, or codemode is unavailable in this session, report the skipped check visibly in your final response (which check was skipped and why), continue normal reconciliation, change no configuration, and retry with the same configured model at the next eligible check. A failed call degrades to "no finding", never a hard failure.
+Findings are advisory and non-binding: you remain the decision authority; the classifier cannot block or auto-approve.
 <!-- classifier:end -->
 
 Before claiming success, reconcile child results with actual artifacts/diffs and scope. Have worker complete final relevant checks after all changes, consume the real command results and any required review, and route warranted corrections back through worker. Child summaries alone are not proof. Report what changed, validation actually performed, failures/skipped checks and residual risks, without claiming unrun tests passed.
