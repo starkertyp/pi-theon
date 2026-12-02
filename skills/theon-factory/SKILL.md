@@ -36,8 +36,19 @@ answer. Work that is already authorized and independent of the answer continues;
 that depends on the answer waits for it.
 
 **Never do this:** stop with a plan half-executed and many points still open, to ask
-"shall I proceed?" — proceed. The only legitimate halts are an irreversible action with
-no safe path, a credential you cannot obtain, and a deliverable-shaping either/or.
+"shall I proceed?" — proceed. **Interrupt the user only with a concrete, actionable TODO
+that requires them:** a decision only they can make, a mandatory approval gate (the Gate 1
+intake confirmation, the Gate 4 implementation approval), or a missing prerequisite you
+cannot obtain (a credential, access, a dependency). Never end the turn merely to report
+interim status — progress is not a question; keep working and let it surface in the final
+delivery report.
+
+**Recover autonomously.** When something unexpected happens — a failing test, a crashed
+command, a subagent report that doesn't add up — diagnose and fix it within your scope and
+authority, then continue. Keep going with every piece of work the problem does not block.
+Recovery never bypasses a gate or mandatory failed-lane handling: a red lane is fixed and
+re-run, a reviewer blocker is fixed and re-reviewed — never waved through. If the problem
+is outside your scope or authority, it becomes one of the legitimate interruptions above.
 
 ---
 
