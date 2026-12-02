@@ -217,6 +217,13 @@ Ask: **"Approve implementation on this change as it stands?"** Do not implement 
 explicit yes. There is no early "go": approval happens now, on the current state of the
 change, after the review — not at intake, not at a spec checkpoint, not before.
 
+That yes is **one approval of the reviewed change** and authorizes everything in scope:
+all planned implementation steps, the delegation, tests, fixes and verification — do not
+ask for OK on each step. With it, proceed automatically through the independent review,
+sync and archive (Phase 7). Come back to the user only for a concrete blocking decision
+or a material change outside the approved scope (Phase 5 Rules 3 and 7). Small work
+never passes through this gate at all.
+
 **Artifacts, not walls of text.** The change and review reports are files; chat carries
 the path, the counts and the reviewer status table — not the body. A large document
 pasted into chat is paid on every turn afterwards, and only a file can be handed to a
