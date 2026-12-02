@@ -4,12 +4,13 @@
   "description": "Small parent-agent orchestration policy for Pi and pi-subagents",
   "type": "module",
   "keywords": ["pi-package"],
-  "files": ["agents/documenter.md", "extensions/theon.js", "instructions/orchestrator.md", "README.md"],
+  "files": ["agents/documenter.md", "extensions/theon.js", "instructions/orchestrator.md", "skills/theon-factory", "README.md"],
   "scripts": {
     "test": "node --test"
   },
   "pi": {
     "extensions": ["./extensions/theon.js"],
+    "skills": ["./skills/theon-factory"],
     "subagents": { "agents": ["./agents"] }
   }
 }

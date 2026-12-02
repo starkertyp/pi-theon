@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import test from "node:test";
 import theon from "../extensions/theon.js";
 
@@ -507,18 +507,20 @@ test("classifier tool activation follows configuration and the Theon switch", as
   assert.equal(invalid.active.includes("theon_classifier"), false);
 });
 
-test("manifest exposes the extension and subagent agents, keeping parent policy out of child resource discovery", () => {
+test("manifest exposes the extension, factory skill and subagent agents, keeping parent policy out of child resource discovery", () => {
   const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url)));
   assert.deepEqual(manifest.pi, {
     extensions: ["./extensions/theon.js"],
+    skills: ["./skills/theon-factory"],
     subagents: { agents: ["./agents"] },
   });
   assert.deepEqual(manifest.files, [
     "agents/documenter.md",
     "extensions/theon.js",
     "instructions/orchestrator.md",
+    "skills/theon-factory",
     "README.md",
   ]);
-  for (const file of manifest.files) assert.ok(readFileSync(new URL(`../${file}`, import.meta.url)).length);
+  for (const file of manifest.files) assert.ok(statSync(new URL(`../${file}`, import.meta.url)).size);
   assert.equal(manifest.dependencies, undefined);
 });
