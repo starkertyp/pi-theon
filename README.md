@@ -36,19 +36,30 @@ Bei bereits laufendem Pi `/reload` verwenden (oder Pi neu starten).
 ## Bedienung
 
 ```text
-/theon status
+/theon simple
+/theon factory
 /theon off
-/theon on
+/theon status
 ```
 
-Ohne Argument zeigt `/theon` ebenfalls den Status. Standard ist **on** im
-Hauptagenten. Der Schalter gilt nur im aktuellen Extension-Runtime; neue
-Sessions, Sessionwechsel und `/reload` starten wieder mit **on**. `off`
-entfernt die Theon-Regeln beim nächsten Agentenstart und hebt die eigene
-`edit`/`write`-Sperre sofort auf. Andere Tool-Sperren bleiben unberührt;
-laufende Subagents werden nicht abgebrochen.
+Ohne Argument zeigt `/theon` ebenfalls den Status. Standard ist **simple** im
+Hauptagenten. Der Schalter gilt nur in der aktuellen Extension-Runtime; neue
+Sessions, Sessionwechsel und `/reload` starten wieder mit **simple**.
 
-Mit **on** erlaubst du Delegation im Rahmen deines Auftrags, auch ohne bei
+- **simple** ist das bisherige Verhalten: Delegation an die vorhandenen
+  Rollen gemäß Auftrag.
+- **factory** nutzt dieselbe Orchestrierung und aktiviert zusätzlich
+  explizit den mitgelieferten Skill `theon-factory`
+  ([`skills/theon-factory/SKILL.md`](skills/theon-factory/SKILL.md)), dessen
+  Phasen, Gates und Referenzen für diesen Auftrag verbindlich sind.
+- **on** ist ein Legacy-Alias für **simple** — auch beim Verlassen des
+  Factory-Modus: `/theon on` schaltet auf simple zurück.
+- **off** entfernt die Theon-Regeln beim nächsten Agentenstart und hebt die
+  eigene `edit`/`write`-Sperre sofort auf. Andere Tool-Sperren bleiben
+  unberührt; laufende Subagents werden nicht abgebrochen.
+
+Im eingeschalteten Zustand (**simple** oder **factory**) erlaubst du
+Delegation im Rahmen deines Auftrags, auch ohne bei
 jedem Schritt ausdrücklich „Subagent“ zu sagen. Das ist keine Erlaubnis für
 zusätzlichen Scope oder destruktive Aktionen. Beispiel:
 

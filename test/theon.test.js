@@ -70,7 +70,7 @@ function promptEvent() {
   };
 }
 
-test("parent defaults on, adds a prompt section and preserves other prompt/tools", () => {
+test("parent defaults to simple, adds a prompt section, and preserves other prompt/tools", () => {
   const parent = runtime();
   parent.emit("session_start");
   const event = promptEvent();
@@ -84,6 +84,7 @@ test("parent defaults on, adds a prompt section and preserves other prompt/tools
   assert.match(prompt, /no polling, sleep loops, or bg_wait/);
   assert.match(prompt, /ONE writer per cwd\/worktree/);
   assert.match(prompt, /Delegation: use the active subagent tool/);
+  assert.doesNotMatch(prompt, /Factory mode/);
   assert.ok(parent.tools.has("theon_classifier"));
   assert.equal(parent.active.includes("theon_classifier"), false);
   assert.equal(parent.emit("tool_call", { toolName: "write" }).block, true);
@@ -107,22 +108,43 @@ test("async child marker makes the entire extension inert, even with write tools
   }
 });
 
-test("on/off/status is local, reversible, validated and reset on session start", async () => {
+test("on/simple/factory/off/status is local, reversible, validated and resets to simple", async () => {
   const parent = runtime();
   const otherParent = runtime();
   await parent.command("off");
+  assert.equal(parent.notices.at(-1).text, "Theon: off");
   assert.equal(parent.emit("tool_call", { toolName: "write" }), undefined);
-  assert.equal(parent.emit("before_agent_start", promptEvent()), undefined);
-  const event = promptEvent();
-  parent.emit("before_agent_start", event);
-  assert.equal(event.systemPromptOptions.sections.pi_theon, undefined);
+  const offEvent = promptEvent();
+  parent.emit("before_agent_start", offEvent);
+  assert.equal(offEvent.systemPromptOptions.sections.pi_theon, undefined);
   assert.equal(otherParent.emit("tool_call", { toolName: "write" }).block, true);
-  for (const args of ["", "status", "invalid", "on extra"]) await parent.command(args);
+
+  for (const args of ["", "status"]) {
+    await parent.command(args);
+    assert.equal(parent.notices.at(-1).text, "Theon: off");
+  }
+  for (const args of ["invalid", "on extra", "factory extra"]) await parent.command(args);
   assert.match(parent.notices.at(-1).text, /Verwendung/);
   assert.equal(parent.emit("tool_call", { toolName: "edit" }), undefined);
+
   await parent.command(" on ");
+  assert.equal(parent.notices.at(-1).text, "Theon: simple");
   assert.equal(parent.emit("tool_call", { toolName: "edit" }).block, true);
+
+  await parent.command("factory");
+  assert.equal(parent.notices.at(-1).text, "Theon: factory");
+  assert.equal(parent.emit("tool_call", { toolName: "edit" }).block, true);
+
+  await parent.command("simple");
+  assert.equal(parent.notices.at(-1).text, "Theon: simple");
+
+  await parent.command("factory");
+  parent.emit("session_start");
+  assert.equal(parent.notices.at(-1).text, "Theon: simple");
+  assert.equal(parent.emit("tool_call", { toolName: "edit" }).block, true);
+
   await parent.command("off");
+  assert.equal(parent.emit("tool_call", { toolName: "edit" }), undefined);
   parent.emit("session_start");
   assert.equal(parent.emit("tool_call", { toolName: "edit" }).block, true);
   assert.deepEqual(parent.active, otherParent.active);
@@ -145,7 +167,7 @@ test("missing/disabled dependency is actionable in UI and model prompt, not a fa
   assert.equal(parent.emit("tool_call", { toolName: "write" }), undefined);
   parent.active.push("subagents_enable");
   await parent.command("on");
-  assert.equal(parent.notices.at(-1).text, "Theon: on");
+  assert.equal(parent.notices.at(-1).text, "Theon: simple");
 });
 
 test("lazy pi-subagents loader is recognized without activating or removing tools", () => {
@@ -157,17 +179,77 @@ test("lazy pi-subagents loader is recognized without activating or removing tool
   assert.deepEqual(parent.active, ["read", "subagents_enable"]);
 });
 
-test("opaque system prompt override is preserved when appending policy", () => {
+test("opaque simple-mode system prompt override is preserved and adds no factory instruction", () => {
   const parent = runtime();
   const event = promptEvent();
   event.systemPromptOptions.forceSystemPrompt = event.systemPrompt;
   const result = parent.emit("before_agent_start", event);
   assert.ok(result.systemPrompt.startsWith("Host and other extensions\n\n<pi_theon>"));
   assert.match(result.systemPrompt, /parent orchestration mode/);
+  assert.doesNotMatch(result.systemPrompt, /Factory mode/);
   assert.deepEqual(event.systemPromptOptions.sections, { other_extension: "Keep me" });
 });
 
-test("default off: no theon.classifier key injects no classifier instructions", () => {
+test("factory mode survives an opaque system prompt override", async () => {
+  const parent = runtime();
+  await parent.command("factory");
+  const event = promptEvent();
+  event.systemPromptOptions.forceSystemPrompt = event.systemPrompt;
+  const result = parent.emit("before_agent_start", event);
+  assert.ok(result.systemPrompt.startsWith("Host and other extensions\n\n<pi_theon>"));
+  assert.match(result.systemPrompt, /Factory mode/);
+  assert.match(result.systemPrompt, /skills\/theon-factory\/SKILL\.md/);
+  assert.deepEqual(event.systemPromptOptions.sections, { other_extension: "Keep me" });
+});
+
+test("factory skill is not model-invocable until factory mode instructs reading it", () => {
+  const skill = readFileSync(new URL("../skills/theon-factory/SKILL.md", import.meta.url), "utf8");
+  const frontmatter = skill.slice(4, skill.indexOf("\n---", 4));
+  assert.match(frontmatter, /^disable-model-invocation: true$/m);
+});
+
+test("factory mode opts into the shipped skill by prompt while simple and off hide it", async () => {
+  const parent = runtime();
+  let event = promptEvent();
+  parent.emit("before_agent_start", event);
+  assert.doesNotMatch(event.systemPromptOptions.sections.pi_theon, /Factory mode/);
+
+  await parent.command("factory");
+  assert.equal(parent.emit("tool_call", { toolName: "write" }).block, true);
+  event = promptEvent();
+  parent.emit("before_agent_start", event);
+  const prompt = event.systemPromptOptions.sections.pi_theon;
+  assert.match(prompt, /Factory mode/);
+  assert.match(prompt, /theon-factory/);
+  assert.match(prompt, /skills\/theon-factory\/SKILL\.md/);
+
+  await parent.command("simple");
+  event = promptEvent();
+  parent.emit("before_agent_start", event);
+  assert.doesNotMatch(event.systemPromptOptions.sections.pi_theon, /Factory mode/);
+
+  await parent.command("off");
+  event = promptEvent();
+  parent.emit("before_agent_start", event);
+  assert.equal(event.systemPromptOptions.sections.pi_theon, undefined);
+});
+
+test("factory mode keeps classifier activation and the edit/write guard", async () => {
+  const parent = runtime(undefined, undefined, {
+    theon: { classifier: { provider: "openrouter", model: "vendor/classifier-a" } },
+  });
+  parent.emit("session_start");
+  await parent.command("factory");
+  const event = promptEvent();
+  parent.emit("before_agent_start", event);
+  assert.ok(parent.active.includes("theon_classifier"));
+  assert.match(event.systemPromptOptions.sections.pi_theon, /Reconciler classifier check/);
+  assert.match(event.systemPromptOptions.sections.pi_theon, /Factory mode/);
+  assert.equal(parent.emit("tool_call", { toolName: "edit" }).block, true);
+  assert.equal(parent.emit("tool_call", { toolName: "write" }).block, true);
+});
+
+test("default simple: no theon.classifier key injects no classifier instructions", () => {
   const parent = runtime();
   parent.emit("session_start");
   const event = promptEvent();

@@ -11,6 +11,7 @@ description: >-
   no spec, no approval. Do NOT activate for simple Q&A, one-line fixes,
   casual conversation, content writing, or non-software tasks. When in doubt,
   ask the user.
+disable-model-invocation: true
 ---
 
 # Pi-Theon Agentic Software Factory

@@ -1,9 +1,13 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const missingDependency = "pi-subagents fehlt oder ist deaktiviert. pi install npm:pi-subagents ausführen, Pi neu starten oder /reload verwenden und /subagents-doctor prüfen. Alternativ: /theon off für direkte Arbeit.";
 
 const classifierStart = "<!-- classifier:start -->";
 const classifierEnd = "<!-- classifier:end -->";
+
+const factorySkillName = "theon-factory";
+const factorySkillPath = fileURLToPath(new URL("../skills/theon-factory/SKILL.md", import.meta.url));
 
 // `theon.classifier`: missing/false → undefined (disabled), object with nonempty
 // string provider/model → that pair, anything else → "invalid".
@@ -93,9 +97,10 @@ export default function theon(pi) {
   const head = file.slice(0, start).trim();
   const classifierTemplate = file.slice(start + classifierStart.length, end).trim();
   const tail = file.slice(end + classifierEnd.length).trim();
-  let enabled = true;
+  let mode = "simple";
+  const isEnabled = () => mode !== "off";
   const canDelegate = () => pi.getActiveTools().some((name) => name === "subagent" || name === "subagents_enable");
-  const status = () => `Theon: ${enabled ? "on" : "off"}${enabled && !canDelegate() ? ` — ${missingDependency}` : ""}`;
+  const status = () => `Theon: ${mode}${isEnabled() && !canDelegate() ? ` — ${missingDependency}` : ""}`;
   const setClassifierToolActive = (active) => {
     const activeTools = pi.getActiveTools();
     const present = activeTools.includes(classifierToolName);
@@ -120,7 +125,7 @@ export default function theon(pi) {
       if (!input.acceptance_criteria || !input.worker_report || !input.diff_validation_summary) {
         throw new Error("theon_classifier requires non-empty acceptance_criteria, worker_report, and diff_validation_summary.");
       }
-      if (!enabled) return classifierToolResult("skipped", { reason: "Theon is off." });
+      if (!isEnabled()) return classifierToolResult("skipped", { reason: "Theon is off." });
       const classifierValue = pi.getSettings()?.theon?.classifier;
       const classifier = parseClassifier(classifierValue);
       if (classifier === undefined) return classifierToolResult("skipped", { reason: "theon.classifier is not configured." });
@@ -192,31 +197,32 @@ export default function theon(pi) {
   });
 
   pi.on("session_start", (_event, ctx) => {
-    enabled = true;
+    mode = "simple";
     const classifier = parseClassifier(pi.getSettings()?.theon?.classifier);
     setClassifierToolActive(typeof classifier === "object");
     ctx.ui.notify(status(), canDelegate() ? "info" : "warning");
   });
 
   pi.registerCommand("theon", {
-    description: "Orchestrierung: /theon on|off|status",
+    description: "Orchestrierung: /theon on|simple|factory|off|status",
     handler: async (args, ctx) => {
-      const mode = args.trim() || "status";
-      if (!["on", "off", "status"].includes(mode)) {
-        ctx.ui.notify("Verwendung: /theon on|off|status", "warning");
+      const input = args.trim() || "status";
+      const requested = input === "on" ? "simple" : input;
+      if (!["simple", "factory", "off", "status"].includes(requested)) {
+        ctx.ui.notify("Verwendung: /theon on|simple|factory|off|status", "warning");
         return;
       }
-      if (mode !== "status") {
-        enabled = mode === "on";
-        const classifier = enabled ? parseClassifier(pi.getSettings()?.theon?.classifier) : undefined;
-        setClassifierToolActive(enabled && typeof classifier === "object");
+      if (requested !== "status") {
+        mode = requested;
+        const classifier = isEnabled() ? parseClassifier(pi.getSettings()?.theon?.classifier) : undefined;
+        setClassifierToolActive(isEnabled() && typeof classifier === "object");
       }
-      ctx.ui.notify(status(), enabled && !canDelegate() ? "warning" : "info");
+      ctx.ui.notify(status(), isEnabled() && !canDelegate() ? "warning" : "info");
     },
   });
 
   pi.on("before_agent_start", (event, ctx) => {
-    if (!enabled) {
+    if (!isEnabled()) {
       setClassifierToolActive(false);
       return;
     }
@@ -229,10 +235,13 @@ export default function theon(pi) {
         "warning",
       );
     }
+    const factorySection = mode === "factory"
+      ? `Factory mode: use the shipped \`${factorySkillName}\` skill for this request. Read ${factorySkillPath} and follow its phases, gates and references; it is the authoritative workflow.`
+      : "";
     const classifierSection = typeof classifier === "object"
       ? classifierTemplate.replaceAll("{{provider}}", classifier.provider).replaceAll("{{model}}", classifier.model)
       : "";
-    const instructions = [head, classifierSection, tail].filter(Boolean).join("\n\n");
+    const instructions = [head, factorySection, classifierSection, tail].filter(Boolean).join("\n\n");
     const prompt = `${instructions}\n\n${canDelegate()
       ? "Delegation: use the active subagent tool; if only subagents_enable is active, call it first and delegate on the next request."
       : `Delegation is unavailable. Tell the user: ${missingDependency} Do not claim delegation or implement directly while Theon is on. You may still read and plan.`}`;
@@ -244,7 +253,7 @@ export default function theon(pi) {
   });
 
   pi.on("tool_call", (event) => {
-    if (enabled && (event.toolName === "edit" || event.toolName === "write")) {
+    if (isEnabled() && (event.toolName === "edit" || event.toolName === "write")) {
       return { block: true, reason: "Theon: Änderungen an worker delegieren; /theon off erlaubt wieder direkte edit/write-Aufrufe." };
     }
   });
