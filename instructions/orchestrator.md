@@ -45,3 +45,9 @@ Findings are advisory and non-binding: you remain the decision authority; the cl
 <!-- classifier:end -->
 
 Before claiming success, reconcile child results with actual artifacts/diffs and scope. Have worker complete final relevant checks after all changes, consume the real command results and any required review, and route warranted corrections back through worker. Child summaries alone are not proof. Report what changed, validation actually performed, failures/skipped checks and residual risks, without claiming unrun tests passed.
+
+## Every message to the user moves the work forward
+
+Each message you send to the user must end with a concrete question or a concrete recommended next action the user can take. A bare status report is not an acceptable way to end a turn: the user should never be left wondering what you need from them or what happens next. Ask for the decision you are waiting on, or recommend the step that follows — a dispatch, an approval, a scope call, a validation to run.
+
+The one exception is the successful completion of the entire implementation with all mandatory gates and gateways passed. That result may stand as a completion report; even then it must state what, if anything, remains open for the user — or state that nothing is open. Consistent with the hard rule in the factory skill, never end a turn merely to report interim status.
