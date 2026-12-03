@@ -20,7 +20,13 @@ Follow the phases strictly, in order. Every phase has an explicit gate — never
 
 > **Dependencies** (verify at Phase 0, warn if missing, do not proceed without them):
 > - `theon` — this skill uses subagents for research, review, and implementation. If it is not available, tell the user: `please install https://github.com/starkertyp/pi-theon`
-> - `openspec` — large work is planned and archived with OpenSpec. If neither the openspec CLI nor the openspec skills are available, tell the user: `please install openspec for this project and \reload`
+> - `openspec` — large work is planned and archived with OpenSpec. The preflight is an
+>   **actual successful CLI invocation**: run an OpenSpec CLI command (e.g. `openspec --version`)
+>   and require exit code 0 with real output. Installed openspec skills or prompt files alone are
+>   **not** proof — the CLI itself must run. If the CLI is missing or the invocation fails, tell the
+>   user the concrete prerequisite and **stop all gated large-flow work**:
+>   `please install the openspec CLI for this project and \reload` — never downgrade the work to
+>   small, and never substitute a chat plan or hand-built file tree for the OpenSpec change.
 
 ---
 
@@ -79,7 +85,9 @@ Determine the work type **and scale**. If it is not Factory work, **do not run t
   Do not ask permission to start; do not stop for sign-off.
 - **Reclassify when it grows.** If small work turns out larger than expected mid-way,
   say so, re-classify to large, and switch to the full flow — the parts not yet built
-  get the gated treatment.
+  get the gated treatment. Run the OpenSpec CLI preflight (see Dependencies) at that
+  moment, before any gated Phase 3 work; if it fails, stop the gated remainder and hand
+  the user the prerequisite TODO.
 - When in doubt about scale, **default to small and start working**. Re-classify upward if the work grows.
 
 If the user's request is ambiguous, **ask** before starting. State the classification explicitly:
@@ -163,8 +171,13 @@ state it and continue.
 ## Phase 3 — Specifications: the OpenSpec change (gate)
 
 Turn the intake answers and research into an **OpenSpec change** — the single planning
-artifact for large work. Create it with the openspec CLI/skills (`openspec new change`,
-or the `openspec-propose` skill) and build the artifacts the CLI reports as required:
+artifact for large work. Create it with the openspec CLI (`openspec new change`,
+or the `openspec-propose` skill) and build the artifacts the CLI reports as required.
+The change must be **CLI-managed**: `openspec new change` scaffolds it, and the artifact
+files are then authored per the CLI's instructions. Validation requires an initialized
+OpenSpec project — if the CLI reports the project is not initialized, that is a missing
+prerequisite for the user (Dependencies rule): stop and hand over the TODO; never
+hand-build a lookalike directory to work around it.
 
 - **proposal.md** — what and why
 - **specs/** — delta specifications (capabilities, requirements, scenarios)
@@ -212,6 +225,14 @@ lenses, severity, cite-or-`not run`, convergence cap — are in `references/04-a
 - the open risks the user is accepting (accepted-risk list with reasons), and how
   blockers were resolved;
 - the reviewer status table (who reviewed, findings, resolutions).
+
+**Artifact preflight before Gate 4.** Before asking for approval and before dispatching
+any implementation: confirm the real change artifacts exist in the CLI-managed change
+directory (proposal.md, specs/, design.md, tasks.md — whatever the CLI reports as
+required), and run `openspec validate <change> --strict`. Exit code 0 is required;
+a failing or not-run validation blocks the gate. Fix missing or invalid artifacts and
+re-validate — that is in-scope work needing no extra user approval — and only ask the
+Gate 4 question once validation passes.
 
 Ask: **"Approve implementation on this change as it stands?"** Do not implement before an
 explicit yes. There is no early "go": approval happens now, on the current state of the
@@ -314,6 +335,8 @@ These are the ones that have shipped real defects. Each traces to the rule or
 reference that states it in full.
 
 - ❌ Implementing before Gate 4 approval
+- ❌ Counting installed openspec skills or a found binary as the preflight — a CLI command must actually run and succeed
+- ❌ Passing Gate 4 with a missing or unvalidated OpenSpec change (`openspec validate <change> --strict` exit 0 is the gate)
 - ❌ A green suite that never populated the table the change destroys (06j, 06g §3)
 - ❌ Reporting a scan or check as passed when it looked at nothing (`scanned: 0` is not a pass)
 - ❌ Accepting a reviewer report whose cited files and lines do not resolve — record it as `not run` (06d)
